@@ -12,6 +12,7 @@ The web app connects to the database through Compose's default network, using th
 ```
 compose-app/
 ├── docker-compose.yml     # Defines the web and db services, the volume and the healthcheck
+├── .env.example           # Template for the database credentials (copy to .env)
 ├── db/
 │   └── init.sql           # Creates the `names` table and inserts sample rows
 ├── web/
@@ -32,7 +33,7 @@ compose-app/
 - **Healthcheck:** the `db` service runs `mysqladmin ping` every 5 seconds. Because `web` uses `depends_on: condition: service_healthy`, it only starts once MySQL is ready to accept connections.
 - **Seeding:** `db/init.sql` is mounted into `/docker-entrypoint-initdb.d/`. MySQL runs it only the first time, when the data volume is empty.
 - **Persistence:** the database files are kept in the named volume `db_data`, so the data survives container restarts.
-- **Configuration:** the web app reads `DB_HOST`, `DB_USER`, `DB_PASSWORD` and `DB_NAME` from environment variables set in `docker-compose.yml`.
+- **Configuration:** the credentials live in a `.env` file, which Compose reads automatically and which is not committed to git. `docker-compose.yml` passes them to MySQL as `MYSQL_*` variables and to the web app as `DB_USER`, `DB_PASSWORD` and `DB_NAME`. The healthcheck reads the root password from the container's environment instead of having it written in the file.
 
 ### API Routes
 
@@ -57,7 +58,17 @@ docker --version; docker compose version; docker buildx version
 
 ## Getting Started
 
-### 1. Build and start the containers
+### 1. Create the `.env` file
+
+```bash
+cp .env.example .env
+```
+
+Change the passwords in `.env` if you want. No `-e` flags are needed: `docker compose` picks up `.env` from the project folder on its own.
+
+> Keep `MYSQL_DATABASE=appdb`, because `db/init.sql` runs `USE appdb;`.
+
+### 2. Build and start the containers
 
 ```bash
 docker compose up -d --build
@@ -67,7 +78,7 @@ This pulls `mysql:8.0` and builds the web image. It then creates the network and
 
 ![docker compose up](screenshots/compose_up.png)
 
-### 2. Test the app
+### 3. Test the app
 
 ```bash
 curl http://localhost:5000
@@ -79,7 +90,7 @@ curl http://localhost:5000/names
 
 ![curl results](screenshots/curl_results.png)
 
-### 3. Open it in the browser
+### 4. Open it in the browser
 
 Port `5000` is published on the host, so the app can also be reached from outside the server. On EC2, first allow inbound TCP `5000` in the instance's security group. Then open:
 
@@ -91,7 +102,7 @@ Port `5000` is published on the host, so the app can also be reached from outsid
 
 ![Browser: names route](screenshots/browser2.png)
 
-### 4. Check the logs
+### 5. Check the logs
 
 ```bash
 docker compose logs > logs.txt
@@ -120,5 +131,3 @@ docker compose down -v    # also delete the db_data volume (init.sql runs again 
 `docker compose down` removes the `compose-web` and `compose-db` containers and the default network. Running `docker compose down -v` afterwards also removes the `db_data` volume.
 
 ![docker compose down](screenshots/compose_down.png)
-
-> **Note:** the credentials in `docker-compose.yml` are for local demo use only. Use an `.env` file or secrets for real deployments.
